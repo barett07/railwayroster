@@ -24,7 +24,7 @@
 4. **`is_overnight` 欄位不可信**,跨日判斷用 `endTime <= startTime`
 5. CSS 行動裝置規範:input 字體 ≥ 16px、觸控目標 ≥ 40px、新增 `:hover` 必須同步加 `@media (hover: none)` reset 行、圖示按鈕加 `aria-label`
 6. iCal 有 `TZID` 就必須有 `VTIMEZONE` 區塊,結尾要補 `\r\n`
-7. **對比度須過 WCAG AA**(按鈕文字、表單標籤、placeholder、focus 框、錯誤訊息都算);**不要用裸 `vh`**:版面高度(`min-height`)用 `dvh`、彈窗/捲動區上限(`max-height`)用 `svh`,並保留 `vh` 那行當舊機 fallback(同仁手機版本不一);**不用純黑 `#000` / 純白 `#fff`**,改用 off-black / off-white
+7. **對比度須過 WCAG AA**(按鈕文字、表單標籤、placeholder、focus 框、錯誤訊息都算);**不要用裸 `vh`**:版面高度(`min-height`)用 `dvh`、彈窗/捲動區上限(`max-height`)用 `svh`,並保留 `vh` 那行當舊機 fallback(同仁手機版本不一)。**兩種模式下 `vh` 都大於可見高度**:Safari 分頁差約 40px(網址列)、加到主畫面的 standalone 差約 62px(狀態列,更嚴重);**不用純黑 `#000` / 純白 `#fff`**,改用 off-black / off-white
 8. **畫面上的數字一律來自真實資料**;示範/假資料必須明顯標示,不可混充真實數據。**空狀態、載入中、錯誤狀態都要有畫面**,不能空白
 
 ## ✅ 改完自檢(交付前逐條確認)
