@@ -24,23 +24,21 @@
 4. **`is_overnight` 欄位不可信**,跨日判斷用 `endTime <= startTime`
 5. CSS 行動裝置規範:input 字體 ≥ 16px、觸控目標 ≥ 40px、新增 `:hover` 必須同步加 `@media (hover: none)` reset 行、圖示按鈕加 `aria-label`
 6. iCal 有 `TZID` 就必須有 `VTIMEZONE` 區塊,結尾要補 `\r\n`
+7. **對比度須過 WCAG AA**(按鈕文字、表單標籤、placeholder、focus 框、錯誤訊息都算);**不要用裸 `vh`**:版面高度(`min-height`)用 `dvh`、彈窗/捲動區上限(`max-height`)用 `svh`,並保留 `vh` 那行當舊機 fallback(同仁手機版本不一);**不用純黑 `#000` / 純白 `#fff`**,改用 off-black / off-white
+8. **畫面上的數字一律來自真實資料**;示範/假資料必須明顯標示,不可混充真實數據。**空狀態、載入中、錯誤狀態都要有畫面**,不能空白
 
 ## ✅ 改完自檢(交付前逐條確認)
 
 - 改了 CSS?→ 新增的 `:hover` 都加進 reset 區塊了;input 字體 ≥ 16px;觸控目標 ≥ 40px;圖示按鈕有 `aria-label`
+- 改了畫面?→ 對比度過 WCAG AA;高度單位對(min-height→`dvh`、max-height→`svh`,各保留 `vh` fallback);沒有純黑純白;空/載入中/錯誤狀態都有畫面;數字都是真的
 - 改了 innerHTML?→ Supabase 來的文字都套了 `escapeHtml()`
 - 改了上傳流程?→ upsert 前有 client 端去重
 - 改了 Edge Function?→ 用 `./deploy.sh` 部署且驗證全綠
 - 在本地實際開啟頁面看過改動,不是只看程式碼
 
-## 開發規則
+## 協作規則
 
-- **寫任何程式碼前**,先與 Stan 討論方向並獲得確認,等 Stan 說「開始生成」再動手
+- **寫任何程式碼前**,先與 Stan 討論方向,等 Stan 說「開始生成」才動手,不可推測性實作
+- **發布三步驟,不可跳過**:1. 本地預覽讓 Stan 確認 → 2. Stan OK 後才 `git add` + `git commit` → 3. Stan 明確說「推上去」才 `git push`
 - 傾向修改現有檔案,不新增;不加非必要的 error handling、fallback 或 future-proof 設計
-- 沒有 build tool、沒有 npm,直接改 index.html 後 push
-
-## 發布流程(三步驟,不可跳過)
-
-1. **網頁預覽確認** — 先讓 Stan 在瀏覽器中預覽變更
-2. **git commit** — Stan 確認沒問題後才 `git add` + `git commit`
-3. **git push** — Stan 明確說「推上去」才執行
+- 沒有 build tool、沒有 npm,直接改 index.html

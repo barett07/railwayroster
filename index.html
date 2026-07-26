@@ -44,7 +44,7 @@
   }
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang TC','Noto Sans TC',system-ui,sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
+body{background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang TC','Noto Sans TC',system-ui,sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
 .topbar{background:var(--bg);border-bottom:1px solid transparent;transition:border-color .3s;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:100;height:54px}
 .topbar.scrolled{border-bottom-color:var(--bdr)}
 .brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;letter-spacing:-.01em;color:var(--acc);white-space:nowrap;min-width:0}
@@ -147,13 +147,13 @@ body{background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSyst
 .btn-sm.warn:hover{background:var(--r-d)}
 .overlay{position:fixed;inset:0;background:var(--dim);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;pointer-events:none;transition:opacity .25s}
 .overlay.open{opacity:1;pointer-events:all}
-.modal{background:var(--s1);border:1px solid var(--bdr2);border-radius:var(--rad);padding:22px;width:100%;max-width:440px;box-shadow:0 16px 48px rgba(0,0,0,.6);transform:translateY(10px);transition:transform .2s;max-height:92vh;overflow-y:auto;overscroll-behavior:contain}
+.modal{background:var(--s1);border:1px solid var(--bdr2);border-radius:var(--rad);padding:22px;width:100%;max-width:440px;box-shadow:0 16px 48px rgba(0,0,0,.6);transform:translateY(10px);transition:transform .2s;max-height:92vh;max-height:92svh;overflow-y:auto;overscroll-behavior:contain}
 .overlay.open .modal{transform:translateY(0)}
 .modal-wide{max-width:620px}
 .modal-grab{display:none}
 @media(max-width:640px){
   .overlay{align-items:flex-end;padding:0}
-  .modal,.modal-wide{max-width:none;border:none;border-top:1px solid var(--glass-edge);border-radius:22px 22px 0 0;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);padding:8px 20px calc(20px + env(safe-area-inset-bottom));max-height:92vh;transition:none;transform:translateY(105%);will-change:transform}
+  .modal,.modal-wide{max-width:none;border:none;border-top:1px solid var(--glass-edge);border-radius:22px 22px 0 0;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);padding:8px 20px calc(20px + env(safe-area-inset-bottom));max-height:92vh;max-height:92svh;transition:none;transform:translateY(105%);will-change:transform}
   .overlay.open .modal{transform:translateY(105%)}
   .modal-grab{display:block;width:38px;height:5px;border-radius:999px;background:var(--tx3);opacity:.55;margin:6px auto 14px;cursor:grab;touch-action:none}
 }
@@ -247,7 +247,7 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
   <div class="loading-txt">連線中...</div>
 </div>
 
-<div id="app" class="app-hidden" style="flex-direction:column;min-height:100vh">
+<div id="app" class="app-hidden" style="flex-direction:column;min-height:100vh;min-height:100dvh">
   <div class="topbar">
     <div class="brand">🚂 <span class="brand-full">彰化機務段輪班查詢</span><span class="brand-short">輪班查詢</span></div>
     <button class="emp-chip" id="empChip" style="display:none" onclick="if(confirm('更換員工編號？'))changeEmp()" aria-label="更換員工編號">👤 <span id="empDisplay">—</span></button>
