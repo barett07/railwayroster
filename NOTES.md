@@ -241,3 +241,15 @@ supabase functions deploy calendar --project-ref pgvrnhzbxgwcqbzeanai --no-verif
 
 ### 其他資料庫記錄
 - `rls_auto_enable()`(建表時自動開 RLS 的 event trigger)已於 2026-07-09 收回 anon/authenticated/public 的 EXECUTE 權限(消除 advisor 警告,不影響其運作)
+
+## 區網預覽時管理模式顯示「密碼錯誤」(2026-07-26)
+
+`_verifyToken()`(`index.html`)會打 `admin-write` 的 `{action:'verify'}` 驗證密碼,但 Edge Function
+的 CORS 白名單只有 `https://barett07.github.io`。用手機連區網 IP 預覽時 fetch 被擋 → 例外被
+`catch` 吞掉 → 回傳 false → 顯示**「密碼錯誤，請重試」**,但密碼其實是對的。
+
+已用 `isPreviewHost()` 放行 localhost、`.local` 與三段私有 IP(`10/8`、`192.168/16`、`172.16/12`)。
+正式網域 `barett07.github.io` 不符合任一條件,線上不會觸發;旁路只放行 UI,實際寫入仍被 CORS 擋,
+所以區網預覽是唯讀。**不要放寬 `admin-write` 的 CORS 白名單**來解這個問題。
+
+同一套 `isPreviewHost()` 也用在 railwayshift 與 familycal。

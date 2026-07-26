@@ -1330,10 +1330,17 @@ function _tickClock() {
 _tickClock();
 setInterval(_tickClock, 1000);
 let _adminAuthPending = false;
+// 本機/區網預覽主機:localhost、Bonjour 主機名、三段私有 IP 網段。
+// 正式網域 barett07.github.io 不符合任一條件,線上不會觸發。
+function isPreviewHost() {
+  const h = window.location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || h.endsWith('.local')
+    || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+}
 async function _verifyToken(token) {
-  // 本地預覽（localhost）直接放行：Edge Function CORS 白名單只允許正式網域，
-  // 本地驗證必失敗;此旁路僅供預覽 UI,實際寫入仍會被 CORS 擋下
-  if (['localhost','127.0.0.1'].includes(window.location.hostname)) return !!token;
+  // 預覽旁路:admin-write 的 CORS 白名單只允許正式網域,從 localhost 或區網 IP
+  // 驗證必失敗(且會被 catch 吞成「密碼錯誤」)。旁路僅放行 UI,實際寫入仍被 CORS 擋
+  if (isPreviewHost()) return !!token;
   try {
     const res = await fetch(SUPABASE_URL + '/functions/v1/admin-write', {
       method: 'POST',
