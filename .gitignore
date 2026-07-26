@@ -5,4 +5,6 @@ AGENTS.md
 supabase/.temp/
 *.xlsx
 *.log
-supabase/.temp/
+
+# 本機預覽伺服器(共用 ../preview.py,不進版控)
+preview.py
