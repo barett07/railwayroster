@@ -226,7 +226,8 @@ mobile Safari 點完按鈕後 `:hover` 狀態會「卡住」。修法:CSS 末尾
 - `shifts`、`workers`、`monthly_schedules` 的 RLS:anon 只能 SELECT,**不能寫入**
 - 讀取 policy 每張表**只留一條 `public read`**(涵蓋 anon + authenticated)。2026-07-09 已刪除重複的 `ms_select`、`workers_select`(效能考量,前後實測讀取行為不變)。之後加 policy 前先查 `pg_policies`,避免再出現同 role 同 action 的重複 policy
 - 所有寫入走 Edge Function `admin-write`(`adminFetch(action, payload)`),帶 `X-Write-Token` header
-- Supabase Secret:`WRITE_SECRET`(本專案專用,**與其他專案各自獨立,不共用**)
+- Supabase Secret:`WRITE_SECRET`(本專案專用,**與其他專案各自獨立,不共用**;2026-07-29 分離,原本與 railwayshift 同一組)
+- **改密碼一律走 Supabase Dashboard 的 Functions → Secrets 網頁介面**,不要用 `supabase secrets set` CLI(密碼會留在終端機歷史與對話紀錄裡)。改完必須跑 `./deploy.sh` 重新部署,Edge Function 才讀得到新值
 - 支援的 action:`verify`、`upsert-workers`、`delete-schedules`、`insert-schedules`、`update-shift`、`delete-shift`、`delete-all-shifts`、`upsert-shifts`
 
 ### XSS 防護
