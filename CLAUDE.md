@@ -10,7 +10,7 @@
 - 前端:單一 `index.html`(HTML + CSS + JS inline,無 build tool),GitHub Pages 部署
 - 後端:Supabase 專案 `pgvrnhzbxgwcqbzeanai`(與 railwayshift **分開**)
 - 資料表:`workers`、`shifts`、`monthly_schedules`;Edge Function:`admin-write`(寫入)、`calendar`(iCal)
-- 個人臨時修改只存 localStorage(`rr_temp_overrides`),不進資料庫
+- 個人臨時修改只存 localStorage(`rr_to_<員工編號>`,每個員工編號各一份),**刻意不進資料庫**:換裝置查同一員工編號看不到、iCal 訂閱也吃不到,這不是 bug(原因與同步方案見 NOTES.md「tempOverrides 結構」)
 
 ## 先讀這些
 

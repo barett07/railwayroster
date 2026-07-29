@@ -39,7 +39,7 @@ let monthCache   = {};          // 'YYYY-MM' → { day: shift_code },每月查�
 let calY = new Date().getFullYear();
 let calM = new Date().getMonth() + 1;
 let homeOffset   = 0;           // 首頁相對今天的偏移天數
-let tempOverrides = {};         // localStorage: 'rr_temp_overrides'(個人臨時修改)
+let tempOverrides = {};         // localStorage: 'rr_to_<員工編號>'(個人臨時修改,每個員工編號一份)
 let _parsedUpload = null;       // 上傳 Excel 解析結果暫存
 let _parsedShiftXLSX = null;   // 工作班 Excel 解析暫存
 let shiftFilter   = 'all';     // 工作班列表篩選
@@ -73,7 +73,9 @@ monthCache['YYYY-MM'][day]  →  codeToInfo(code)
 
 ## tempOverrides 結構
 
-儲存在 `localStorage['rr_temp_overrides']`(JSON 物件):
+儲存在 `localStorage['rr_to_' + employeeId]`(JSON 物件),**每個員工編號各存一份**,切換員工編號時重新載入(`index.html:750-754`)。
+
+⚠️ **只存在該台裝置的瀏覽器,不進資料庫**,所以換裝置查同一個員工編號看不到臨時修改,iCal 訂閱(`calendar` Edge Function 只讀 `monthly_schedules`)也吃不到。這是刻意的設計:railwayroster 只憑員工編號查詢、沒有身分驗證,若把修改寫進資料庫,知道員工編號的人就能改別人的班表顯示。要做跨裝置同步必須先解決身分驗證(個人 PIN 或同步碼),2026-07-29 討論後決定擱置。
 
 ```javascript
 {
