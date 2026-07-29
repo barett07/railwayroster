@@ -171,8 +171,9 @@ const wRows = [...wMap.values()];
 ## iCal 訂閱
 
 - 路徑:`supabase/functions/calendar/index.ts`
-- Endpoint:`https://pgvrnhzbxgwcqbzeanai.supabase.co/functions/v1/calendar?id={employeeId}`
+- Endpoint:Supabase Edge Function `calendar`,查詢參數帶員工編號(完整網址見 `index.html` 的 `subscribeCalendar()`)
 - 公開(no JWT),Apple/Google 日曆可直接訂閱
+- ⚠️ **無身分驗證**:知道員工編號就能取得該員完整班表。這與網頁查詢頁的門檻一致(見「tempOverrides」段),2026-07-29 評估後決定維持現狀;要補洞需先做個人 PIN 驗證
 - 涵蓋:今天前 3 個月到後 13 個月的工作日(休假不輸出)
 - 提醒:2 小時前(`TRIGGER:-PT2H`)
 - 事件名稱格式:`{班次代號} 工作班`
@@ -225,7 +226,7 @@ mobile Safari 點完按鈕後 `:hover` 狀態會「卡住」。修法:CSS 末尾
 - `shifts`、`workers`、`monthly_schedules` 的 RLS:anon 只能 SELECT,**不能寫入**
 - 讀取 policy 每張表**只留一條 `public read`**(涵蓋 anon + authenticated)。2026-07-09 已刪除重複的 `ms_select`、`workers_select`(效能考量,前後實測讀取行為不變)。之後加 policy 前先查 `pg_policies`,避免再出現同 role 同 action 的重複 policy
 - 所有寫入走 Edge Function `admin-write`(`adminFetch(action, payload)`),帶 `X-Write-Token` header
-- Supabase Secret:`WRITE_SECRET`(與 railwayshift 使用**同一組密碼**)
+- Supabase Secret:`WRITE_SECRET`(本專案專用,**與其他專案各自獨立,不共用**)
 - 支援的 action:`verify`、`upsert-workers`、`delete-schedules`、`insert-schedules`、`update-shift`、`delete-shift`、`delete-all-shifts`、`upsert-shifts`
 
 ### XSS 防護
