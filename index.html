@@ -594,6 +594,9 @@ function renderHome() {
   document.getElementById('dayCards').innerHTML =
     buildDayCard(d1, isBase?'今日':(homeOffset===1?'明日':d1), d1===today) +
     buildDayCard(d2, isBase?'明日':(homeOffset===1?'後日':d2), d2===today);
+  // Cards may span two months (month-end, arrows, day-before overnight check): fetch any missing month, then redraw
+  const missing = [...new Set([addDays(d1, -1), d1, d2].map(ds => ds.slice(0, 7)))].filter(k => !(k in monthCache));
+  if (missing.length) Promise.all(missing.map(k => loadMonth(+k.slice(0, 4), +k.slice(5)))).then(renderHome).catch(console.warn);
 }
 function homeMove(dir) { homeOffset += dir; renderHome(); _slideIn(document.getElementById('dayCards'), dir); }
 

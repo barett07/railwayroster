@@ -53,6 +53,8 @@ let shiftFilter   = 'all';     // 工作班列表篩選
 3. `getDayInfo(ds)` 解析日期:**tempOverrides → monthCache**,無資料回傳 `{ type: 'unknown' }`
 4. `codeToInfo(code)` 把班次代號轉成 `{ type, shiftId?, note? }`
 
+**月底首頁「明日」卡在載入中(2026-09-30 修)**:init / setEmp 只載入當月,首頁卡片跨到下個月(月底、箭頭翻頁、1 號回看前一天跨夜班、開著跨午夜)時該月從沒被抓,`getDayInfo` 回 `unknown` 永遠顯示「資料載入中」;切去月曆翻到下月會順便載入,所以回首頁又好了。現在 `renderHome()` 結尾會檢查前一天/d1/d2 所屬月份,缺哪個就 `loadMonth` 後再重畫一次。新增會顯示別的月份資料的畫面,也要自己補載入,不能假設 init 抓過
+
 ### getDayInfo 優先順序
 ```
 tempOverrides[ds]  →(若有)直接回傳,不查 monthCache
