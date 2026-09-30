@@ -915,14 +915,20 @@ window.parseUploadXLSX = function(e) {
         }
         if (maxHits < 20) { prev.textContent='❌ 找不到日期欄位，請確認 Excel 格式'; return; }
         const maxDay = daysInMonth(year, month);
+        // Every page repeats the date header, and a 30-day month's first page may lack "31",
+        // so hrIdx can land on page 2. Start from the first row whose days 1–28 line up.
+        const isHeaderRow = row => { for (let d=1; d<=28; d++) if (Number(row[dateColMap[d]])!==d) return false; return true; };
+        const firstHr = rows.findIndex(isHeaderRow);
         const workers = [];
-        for (let r=hrIdx+1; r<rows.length; r++) {
+        for (let r=firstHr+1; r<rows.length; r++) {
           const row = rows[r];
+          if (isHeaderRow(row)) continue;
           const rawName = String(row[0]||'').trim();
           if (!rawName) continue;
           const nameParts = rawName.split(/[\n\r]/);
           const name = nameParts[0].trim();
           if (!name) continue;
+          if (name.replace(/\s/g,'')==='姓名') continue;
           if (/^[日一二三四五六衛接\s]+$/.test(name)) continue;
           if (/^[123][\.\、]|^注意/.test(name)) continue;
           let hasData = false;
@@ -930,7 +936,9 @@ window.parseUploadXLSX = function(e) {
             if (dateColMap[d]!==undefined && String(row[dateColMap[d]]||'').trim()) { hasData=true; break; }
           }
           if (!hasData) continue;
-          const id = (nameParts[1]?.trim() || String(row[1]||'').trim());
+          // Column B holds the ID; a second line in the name cell may be a note like "R、PP"
+          const colB = String(row[1]||'').trim();
+          const id = /^\d+$/.test(colB) ? colB : (nameParts[1]?.trim() || colB);
           const days = {};
           for (let d=1; d<=maxDay; d++) {
             if (dateColMap[d]===undefined) continue;
