@@ -1103,9 +1103,15 @@ function openAddShift() {
       <div style="font-size:12px;color:var(--tx2);margin-top:6px">只允許英數字，英文字母會自動轉大寫；班號已存在時請改用該班的「編輯」。</div></div>
     <div class="f2">
       <div class="fg"><label class="fl" for="nsSt">上班時間</label>
-        <input class="fi" type="time" id="nsSt"></div>
+        <div style="display:flex;gap:6px">
+          <input class="fi" type="time" id="nsSt" style="flex:1;min-width:0">
+          <button type="button" class="btn btn-ghost" style="padding:8px 10px;flex-shrink:0" onclick="document.getElementById('nsSt').value=''" title="清除" aria-label="清除上班時間">✕</button>
+        </div></div>
       <div class="fg"><label class="fl" for="nsEt">下班時間</label>
-        <input class="fi" type="time" id="nsEt"></div>
+        <div style="display:flex;gap:6px">
+          <input class="fi" type="time" id="nsEt" style="flex:1;min-width:0">
+          <button type="button" class="btn btn-ghost" style="padding:8px 10px;flex-shrink:0" onclick="document.getElementById('nsEt').value=''" title="清除" aria-label="清除下班時間">✕</button>
+        </div></div>
     </div>
     <div class="fg"><label class="fl" for="nsSn">特定行駛說明</label>
       <input class="fi" id="nsSn" placeholder="如 日停、三駛"></div>`,
