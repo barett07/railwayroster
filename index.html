@@ -353,6 +353,7 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
           <div class="sec-sub" id="shiftsCount">共 0 班</div>
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="openAddShift()">＋ 手動新增</button>
           <button class="btn btn-secondary" onclick="openImportShiftXLSX()">📥 匯入 Excel</button>
         </div>
       </div>
@@ -1030,7 +1031,7 @@ function renderShifts() {
   const el = document.getElementById('shiftsList');
   if (!el) return;
   if (!list.length) {
-    el.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${Object.keys(shiftsMap).length?'🔍':'📋'}</div><div>${Object.keys(shiftsMap).length?'找不到符合班次':'尚無工作班資料，請從管理員匯入 Excel'}</div></div>`;
+    el.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${Object.keys(shiftsMap).length?'🔍':'📋'}</div><div>${Object.keys(shiftsMap).length?'找不到符合班次':'尚無工作班資料，請手動新增或匯入 Excel'}</div></div>`;
     return;
   }
   const cnt = document.getElementById('shiftsCount');
@@ -1094,6 +1095,48 @@ window.deleteShift = async function(id) {
     delete shiftsMap[id];
     renderShifts(); toast('已刪除', 'ok');
   } catch(e) { toast('刪除失敗', 'err'); }
+};
+function openAddShift() {
+  setModal('手動新增工作班', `
+    <div class="fg"><label class="fl" for="nsId">班號</label>
+      <input class="fi" id="nsId" placeholder="如 550、576V" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase">
+      <div style="font-size:12px;color:var(--tx2);margin-top:6px">只允許英數字，英文字母會自動轉大寫；班號已存在時請改用該班的「編輯」。</div></div>
+    <div class="f2">
+      <div class="fg"><label class="fl" for="nsSt">上班時間</label>
+        <input class="fi" type="time" id="nsSt"></div>
+      <div class="fg"><label class="fl" for="nsEt">下班時間</label>
+        <input class="fi" type="time" id="nsEt"></div>
+    </div>
+    <div class="fg"><label class="fl" for="nsSn">特定行駛說明</label>
+      <input class="fi" id="nsSn" placeholder="如 日停、三駛"></div>`,
+    [{label:'取消',cls:'btn-secondary',fn:'closeM()'},{label:'新增',cls:'btn-primary',fn:'saveNewShift()'}]
+  );
+}
+window.saveNewShift = async function() {
+  const idInput = document.getElementById('nsId');
+  const id = idInput.value.trim().toUpperCase();
+  const startTime = document.getElementById('nsSt').value;
+  const endTime = document.getElementById('nsEt').value;
+  const specialNote = document.getElementById('nsSn').value.trim();
+  if (!/^[A-Z0-9]+$/.test(id)) { toast('班號只能填英數字', 'err'); idInput.focus(); return; }
+  if (shiftsMap[id]) { toast(`班號 ${id} 已存在，請改用編輯`, 'err'); idInput.focus(); idInput.select(); return; }
+  if (!startTime || !endTime) { toast('請填上班與下班時間', 'err'); return; }
+  try {
+    await adminFetch('upsert-shifts', { rows: [{
+      id, name: id,
+      start_time: startTime, end_time: endTime,
+      special_note: specialNote,
+      dep_train: '', arr_train: '',
+      is_overnight: endTime <= startTime,
+      board_time: '', alight_time: ''
+    }] });
+    await loadShifts();
+    const srch = document.getElementById('shiftSrch');
+    if (srch) srch.value = '';
+    const allBtn = document.querySelector('.filter-btn[onclick*="\'all\'"]');
+    if (allBtn) setFilter(allBtn, 'all'); else renderShifts();
+    closeM(); toast(`已新增 ${id} 工作班`, 'ok');
+  } catch(e) { toast('新增失敗：' + e.message, 'err'); }
 };
 // Import shift definition Excel (same as railwayshift parseXLSX)
 window.openImportShiftXLSX = function() {
