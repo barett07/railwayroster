@@ -8,7 +8,9 @@
 | employee_id | text (PK) | 員工編號(如 651692) |
 | name | text | 姓名 |
 
-### `shifts`
+### `shifts`(備援,不再維護)
+
+工作班定義已改為單一來源:前端與 iCal 都讀 railwayshift 改點快照 `data/shift-versions.json` 依日期選版(見 CLAUDE.md)。此表只在快照抓不到時當備援顯示,內容可能過時,不要再更新它,也不要把顯示邏輯改回讀它。
 | 欄位 | 型態 | 說明 |
 |---|---|---|
 | id | text (PK) | 班次代號(如 `550`、`576V`) |
@@ -34,14 +36,15 @@ Unique constraint: `(year, month, employee_id, day)`
 ```javascript
 let employeeId   = '';          // 目前查詢的員工編號(localStorage: 'rr_emp_id')
 let employeeName = '';          // 員工姓名(localStorage: 'rr_emp_name')
-let shiftsMap    = {};          // id → shift 物件
+let shiftsMap    = {};          // 備援定義 id → shift 物件(快照抓不到時用)
+let shiftVersions = [];         // railwayshift 改點快照版本陣列(依 effectiveFrom 排序,含 map)
+let adminVersionIdx = null;     // 管理員資料庫檢視版本索引,null = 最新版
 let monthCache   = {};          // 'YYYY-MM' → { day: shift_code },每月查詢一次後快取
 let calY = new Date().getFullYear();
 let calM = new Date().getMonth() + 1;
 let homeOffset   = 0;           // 首頁相對今天的偏移天數
 let tempOverrides = {};         // localStorage: 'rr_to_<員工編號>'(個人臨時修改,每個員工編號一份)
 let _parsedUpload = null;       // 上傳 Excel 解析結果暫存
-let _parsedShiftXLSX = null;   // 工作班 Excel 解析暫存
 let shiftFilter   = 'all';     // 工作班列表篩選
 ```
 
@@ -156,7 +159,6 @@ monthCache['YYYY-MM'][day]  →  codeToInfo(code)
 1. 解析 Excel(`_parsedUpload` 暫存)→ 顯示預覽
 2. 確認後執行 doUpload:
    a. **workers upsert**(`resolution=merge-duplicates`)— 注意要先用 Map 去重,同一批次內不能有重複 employee_id
-   b. **shifts upsert** — 從解析結果取得本次出現的所有班次
    c. DELETE `monthly_schedules` 該年月
    d. INSERT 所有排班行
 
@@ -183,6 +185,7 @@ const wRows = [...wMap.values()];
 - 公開(no JWT),Apple/Google 日曆可直接訂閱
 - ⚠️ **無身分驗證**:知道員工編號就能取得該員完整班表。這與網頁查詢頁的門檻一致(見「tempOverrides」段),2026-07-29 評估後決定維持現狀;要補洞需先做個人 PIN 驗證
 - 涵蓋:今天前 3 個月到後 13 個月的工作日(休假不輸出)
+- 工作班時間依日期讀 railwayshift 改點快照選版(過去月份用當時定義),抓不到退回 `shifts` 表備援
 - 提醒:2 小時前(`TRIGGER:-PT2H`)
 - 事件名稱格式:`{班次代號} 工作班`
 - 跨日判斷:`endTime <= startTime`(不依賴 is_overnight)
@@ -195,8 +198,8 @@ const wRows = [...wMap.values()];
 
 ## 班卡圖片
 
-- 存放:`images/` 資料夾
-- 命名:`{shiftId}.jpeg`(如 `550.jpeg`、`576V.jpeg`)
+- 存放:railwayshift repo `images/`(跨站讀取)
+- 分版路徑:`images/{effectiveFrom}/{班號}.jpeg`,依該日期生效版本選圖;假日變班(AV/V)共用本班圖;快照未載入時退回最新版路徑 `images/{班號}.jpeg`
 - 載入失敗自動隱藏(`onerror="this.style.display='none'"`)
 
 ## UI/UX 行動裝置規範(重要)

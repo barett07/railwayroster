@@ -11,7 +11,45 @@ async function sbGet(path: string) {
 const p2 = (n: number) => String(n).padStart(2, '0');
 
 function findShift(id: string, map: Record<string, any>) {
-  return map[id] ?? map[id.replace(/AV$|V$/, '')] ?? null;
+  const nid = id === '575AV' ? '575V' : id;
+  return map[nid] ?? map[id] ?? map[nid.replace(/AV$|V$/, '')] ?? null;
+}
+
+// 工作班定義單一來源:railwayshift 改點快照(依日期選版);
+// 抓不到時退回 roster shifts 表(備援,不再維護)
+const SHIFT_VERSIONS_URL = 'https://barett07.github.io/railwayshift/data/shift-versions.json';
+async function loadShiftVersions() {
+  try {
+    const res = await fetch(SHIFT_VERSIONS_URL);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.versions ?? [])
+      .slice()
+      .sort((a: any, b: any) => a.effectiveFrom < b.effectiveFrom ? -1 : 1)
+      .map((v: any) => {
+        const map: Record<string, any> = {};
+        for (const x of (v.shifts ?? [])) {
+          map[x.id] = {
+            start_time: x.startTime || '',
+            end_time: x.endTime || '',
+            special_note: x.specialNote || '',
+          };
+        }
+        return { effectiveFrom: v.effectiveFrom, map };
+      });
+  } catch {
+    return [];
+  }
+}
+function findShiftForDate(id: string, ds: string, versions: any[], fallbackMap: Record<string, any>) {
+  let ver = null;
+  for (const v of versions) { if (v.effectiveFrom <= ds) ver = v; }
+  if (!ver && versions.length) ver = versions[0];
+  if (ver) {
+    const hit = findShift(id, ver.map);
+    if (hit) return hit;
+  }
+  return findShift(id, fallbackMap);
 }
 
 function toIcsDate(dateStr: string, timeStr: string, nextDay = false) {
@@ -33,8 +71,9 @@ Deno.serve(async (req) => {
     return new Response('Missing ?id=employee_id', { status: 400 });
   }
 
-  // Fetch shifts and schedules in parallel
-  const [shiftsData, schedulesData] = await Promise.all([
+  // Fetch shift versions, fallback shifts and schedules in parallel
+  const [versions, shiftsData, schedulesData] = await Promise.all([
+    loadShiftVersions(),
     sbGet('/rest/v1/shifts?select=id,name,start_time,end_time,special_note,is_overnight'),
     sbGet(`/rest/v1/monthly_schedules?employee_id=eq.${encodeURIComponent(employeeId)}&select=year,month,day,shift_code&order=year,month,day`),
   ]);
@@ -83,7 +122,7 @@ Deno.serve(async (req) => {
     const code = (dayMap[ds] || '').trim();
 
     if (code && code !== '休' && code !== '—' && code !== '-' && code !== '例假' && code !== '特休') {
-      const shift = findShift(code, shiftMap);
+      const shift = findShiftForDate(code, ds, versions, shiftMap);
       if (shift) {
         const startTime: string = shift.start_time || '';
         const endTime:   string = shift.end_time   || '';

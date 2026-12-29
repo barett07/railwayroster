@@ -353,10 +353,10 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
           <div class="sec-sub" id="shiftsCount">共 0 班</div>
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap">
-          <button class="btn btn-primary" onclick="openAddShift()">＋ 手動新增</button>
-          <button class="btn btn-secondary" onclick="openImportShiftXLSX()">📥 匯入 Excel</button>
+          <select class="fs" id="shiftVersionSel" style="width:auto;min-height:40px" onchange="setAdminVersion(this.value)" aria-label="工作班版本"></select>
         </div>
       </div>
+      <div id="shiftSourceNote" style="font-size:12px;color:var(--tx3);margin:-6px 0 12px">📚 資料來源：railwayshift 改點快照（唯讀），定義修正請走快照流程</div>
       <div class="shift-filter-row">
         <input class="srch" id="shiftSrch" type="text" placeholder="🔍 搜尋班號..." oninput="renderShifts()">
         <button class="filter-btn active" onclick="setFilter(this,'all')">全部</button>
@@ -384,16 +384,20 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
 const SUPABASE_URL      = 'https://pgvrnhzbxgwcqbzeanai.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBndnJuaHpieGd3Y3FiemVhbmFpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzOTg3NDYsImV4cCI6MjA5Mzk3NDc0Nn0.hcIlr_ZIaDjd1YRWJv8rM3wu6-Ix16pPyBVgVHeE4xc';
 const IMAGE_BASE        = 'https://barett07.github.io/railwayshift/images/';
+const SHIFT_VERSIONS_URL = 'https://barett07.github.io/railwayshift/data/shift-versions.json';
 const ADMIN_MODE        = new URLSearchParams(window.location.search).get('admin') === '1';
 
 const escapeHtml = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
 function isShiftVariant(name) {
   return /(?:AV|V)$/.test(String(name ?? '').trim());
 }
-function getShiftImageSrc(shiftId) {
-  const name = String(shiftId ?? '').trim();
+function normalizeShiftId(id) { return id === '575AV' ? '575V' : id; }
+function getShiftImageSrc(shiftId, ds) {
+  const name = normalizeShiftId(String(shiftId ?? '').trim());
   if (!name) return '';
   const imageName = isShiftVariant(name) ? name.replace(/(?:AV|V)$/, '') : name;
+  const ver = ds ? versionForDate(ds) : null;
+  if (ver) return IMAGE_BASE + ver.effectiveFrom + '/' + imageName + '.jpeg';
   return IMAGE_BASE + imageName + '.jpeg';
 }
 
@@ -406,8 +410,10 @@ let calY = new Date().getFullYear();
 let calM = new Date().getMonth() + 1;
 let homeOffset = 0;
 let _parsedUpload = null;
-let _parsedShiftXLSX = null;
 let shiftFilter = 'all';
+let shiftVersions = [];       // railwayshift 改點快照(單一來源),依 effectiveFrom 排序
+let adminVersionIdx = null;   // 管理員資料庫檢視的版本索引,null = 最新版
+let _tempEditDate = '';       // 臨時修改中的日期(選班號時依該日版本帶時間)
 let tempOverrides = {};
 
 // ── SUPABASE ─────────────────────────────────────
@@ -482,18 +488,78 @@ function mapShift(row) {
     arrTrain: row.arr_train || '',
   };
 }
+// shifts 表只是快照抓不到時的備援,不再維護;定義以 railwayshift 快照為準
 async function loadShifts() {
-  const data = await sbFetch('/rest/v1/shifts?select=*&order=id');
-  shiftsMap = {};
-  (data || []).forEach(row => { const s = mapShift(row); shiftsMap[s.id] = s; });
-  const el = document.getElementById('shiftsCount');
-  if (el) el.textContent = `共 ${Object.keys(shiftsMap).length} 班`;
+  try {
+    const data = await sbFetch('/rest/v1/shifts?select=*&order=id');
+    shiftsMap = {};
+    (data || []).forEach(row => { const s = mapShift(row); shiftsMap[s.id] = s; });
+  } catch(e) { console.warn('fallback shifts load failed:', e); }
 }
 function getShift(id) {
   if (!id) return null;
+  const nid = normalizeShiftId(id);
+  if (shiftsMap[nid]) return shiftsMap[nid];
   if (shiftsMap[id]) return shiftsMap[id];
-  const base = id.replace(/AV$|V$/, '');
+  const base = nid.replace(/AV$|V$/, '');
   return shiftsMap[base] || null;
+}
+// ── 工作班歷史版本(railwayshift data/shift-versions.json,單一來源)──
+async function loadShiftVersions() {
+  try {
+    const r = await fetch(SHIFT_VERSIONS_URL);
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    shiftVersions = (data.versions || []).slice()
+      .sort((a, b) => a.effectiveFrom < b.effectiveFrom ? -1 : 1)
+      .map(v => {
+        // 只取定義欄位,不帶個人搭車時間(boardTime/alightTime)
+        const shifts = (v.shifts || []).map(x => ({
+          id: x.id, name: x.name || x.id,
+          startTime: x.startTime || '', endTime: x.endTime || '',
+          specialNote: x.specialNote || '', isOvernight: !!x.isOvernight,
+          depTrain: x.depTrain || '', depTime: x.depTime || '',
+          arrTrain: x.arrTrain || '', arrTime: x.arrTime || '',
+        }));
+        const map = {}; shifts.forEach(x => { map[x.id] = x; });
+        return { effectiveFrom: v.effectiveFrom, label: v.label || v.effectiveFrom, shifts, map };
+      });
+  } catch(e) {
+    console.warn('shift versions load failed, using fallback shifts:', e);
+    shiftVersions = [];
+  }
+  renderShifts();
+  if (Object.keys(monthCache).length) renderHome();
+}
+function versionForDate(ds) {
+  if (!shiftVersions.length || !ds) return null;
+  let found = null;
+  for (const v of shiftVersions) { if (v.effectiveFrom <= ds) found = v; }
+  return found || shiftVersions[0];
+}
+function isBeforeVersionRecord(ds) {
+  return !!(shiftVersions.length && ds && ds < shiftVersions[0].effectiveFrom);
+}
+function getShiftForDate(id, ds) {
+  if (!id) return null;
+  const nid = normalizeShiftId(id);
+  const ver = ds ? versionForDate(ds) : null;
+  if (ver) {
+    if (ver.map[nid]) return ver.map[nid];
+    const base = nid.replace(/AV$|V$/, '');
+    if (ver.map[base]) return ver.map[base];
+  }
+  return getShift(id);
+}
+function shiftsForDate(ds) {
+  const ver = ds ? versionForDate(ds) : null;
+  return ver ? ver.shifts : Object.values(shiftsMap);
+}
+function versionLabelHtml(ds) {
+  const ver = ds ? versionForDate(ds) : null;
+  if (!ver) return '';
+  const early = isBeforeVersionRecord(ds) ? '（此日期早於版本紀錄，內容可能與當時不符）' : '';
+  return `<div style="font-size:11px;color:var(--tx3);margin-bottom:10px">📚 ${escapeHtml(ver.label)}版${early}</div>`;
 }
 function sortShifts(arr) {
   return [...arr].sort((a, b) => {
@@ -603,7 +669,7 @@ function homeMove(dir) { homeOffset += dir; renderHome(); _slideIn(document.getE
 
 function buildDayCard(ds, label, isToday) {
   const info = getDayInfo(ds);
-  const shift = info.shiftId ? getShift(info.shiftId) : null;
+  const shift = info.shiftId ? getShiftForDate(info.shiftId, ds) : null;
   const bcls = TB[info.type] || 'badge-unknown';
   const hasOverride = !!tempOverrides[ds];
   let body = '';
@@ -623,7 +689,8 @@ function buildDayCard(ds, label, isToday) {
         </div>
       </div>
       ${note ? `<div class="s-note" style="margin-bottom:10px">📋 ${escapeHtml(note)}</div>` : ''}
-      <img class="shift-img" src="${getShiftImageSrc(info.shiftId)}" alt="${name}" onerror="this.style.display='none'">
+      ${versionLabelHtml(ds)}
+      <img class="shift-img" src="${getShiftImageSrc(info.shiftId, ds)}" alt="${escapeHtml(name)}" onerror="this.style.display='none'">
     </div>`;
   } else {
     const note = info.note || '';
@@ -632,19 +699,20 @@ function buildDayCard(ds, label, isToday) {
     } else if (info.type === 'rest') {
       const prevDs = addDays(ds, -1);
       const prevInfo = getDayInfo(prevDs);
-      const prevShift = (prevInfo.type === 'work' && prevInfo.shiftId) ? getShift(prevInfo.shiftId) : null;
+      const prevShift = (prevInfo.type === 'work' && prevInfo.shiftId) ? getShiftForDate(prevInfo.shiftId, prevDs) : null;
       if (prevShift) {
         body = `<div class="dc-body">
           <div style="font-size:10px;color:var(--tx3);letter-spacing:.05em;margin-bottom:6px">⟳ 昨日跨夜工作班</div>
-          ${prevShift.specialNote ? `<div class="s-note" style="margin-bottom:8px">📋 ${prevShift.specialNote}</div>` : ''}
-          <img class="shift-img" src="${getShiftImageSrc(prevInfo.shiftId)}" alt="${prevInfo.shiftId}" onerror="this.style.display='none'">
-          ${note ? `<div style="font-size:12px;color:var(--tx3);margin-top:8px">📋 ${note}</div>` : ''}
+          ${prevShift.specialNote ? `<div class="s-note" style="margin-bottom:8px">📋 ${escapeHtml(prevShift.specialNote)}</div>` : ''}
+          ${versionLabelHtml(prevDs)}
+          <img class="shift-img" src="${getShiftImageSrc(prevInfo.shiftId, prevDs)}" alt="${escapeHtml(prevInfo.shiftId)}" onerror="this.style.display='none'">
+          ${note ? `<div style="font-size:12px;color:var(--tx3);margin-top:8px">📋 ${escapeHtml(note)}</div>` : ''}
         </div>`;
       } else {
-        body = `<div class="no-work">${note ? `<div style="font-size:12px;color:var(--tx3)">📋 ${note}</div>` : ''}</div>`;
+        body = `<div class="no-work">${note ? `<div style="font-size:12px;color:var(--tx3)">📋 ${escapeHtml(note)}</div>` : ''}</div>`;
       }
     } else {
-      body = `<div class="no-work">${note ? `<div style="font-size:12px;color:var(--tx3)">📋 ${note}</div>` : ''}</div>`;
+      body = `<div class="no-work">${note ? `<div style="font-size:12px;color:var(--tx3)">📋 ${escapeHtml(note)}</div>` : ''}</div>`;
     }
   }
   return `<div class="day-card ${isToday?'is-today':''}" ${hasOverride?'style="border-color:rgba(255,159,10,0.5)"':''}>
@@ -674,7 +742,7 @@ function renderCal() {
   for (let i = 0; i < first; i++) h += `<div class="cal-cell empty"><div class="cc-day">${prevDays-first+1+i}</div></div>`;
   for (let d = 1; d <= days; d++) {
     const ds = `${calY}-${p2(calM)}-${p2(d)}`;
-    const info = getDayInfo(ds), sh = info.shiftId ? getShift(info.shiftId) : null;
+    const info = getDayInfo(ds), sh = info.shiftId ? getShiftForDate(info.shiftId, ds) : null;
     const cls = TC[info.type] || '';
     const name = sh ? sh.name : (info.type==='work'&&info.shiftId ? info.shiftId : '');
     const typeLabel = (!name && info.type !== 'unknown') ? (CAL_LABEL[info.type] || '') : '';
@@ -758,16 +826,17 @@ function saveTempOverridesToStorage() {
   if (employeeId) localStorage.setItem('rr_to_' + employeeId, JSON.stringify(tempOverrides));
 }
 window.openTempEdit = function(ds) {
+  _tempEditDate = ds;
   const existing = tempOverrides[ds];
   const real = getRealDayInfo(ds);
   const wdLabel = ['日','一','二','三','四','五','六'][new Date(ds+'T00:00:00').getDay()];
-  const shifts = sortShifts(Object.values(shiftsMap));
-  const shiftOpts = shifts.map(s => `<option value="${s.id}">${s.id}</option>`).join('');
+  const shifts = sortShifts(shiftsForDate(ds));
+  const shiftOpts = shifts.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)}</option>`).join('');
   // Pre-fill from existing override; if none, fall back to real day data
   const curType    = existing?.type    ?? real.type    ?? 'work';
   const curShiftId = existing?.shiftId ?? real.shiftId ?? '';
-  const curCustom  = !!(curShiftId && !shiftsMap[curShiftId]);
-  const realShift  = curShiftId ? getShift(curShiftId) : null;
+  const curCustom  = !!(curShiftId && !shifts.some(s => s.id === normalizeShiftId(curShiftId)));
+  const realShift  = curShiftId ? getShiftForDate(curShiftId, ds) : null;
   const curStartTime = existing?.customStartTime ?? realShift?.startTime ?? '';
   const curEndTime   = existing?.customEndTime   ?? realShift?.endTime   ?? '';
   const curNote      = existing?.note            || '';
@@ -822,7 +891,7 @@ window.openTempEdit = function(ds) {
     { label:'儲存', cls:'btn-primary', fn:`saveTempEdit('${ds}')` },
   ];
   setModal(`臨時修改 ${ds}（${wdLabel}）`, body, actions);
-  if (!curCustom && curShiftId) { const s = document.getElementById('te_shift'); if (s) s.value = curShiftId; }
+  if (!curCustom && curShiftId) { const s = document.getElementById('te_shift'); if (s) s.value = normalizeShiftId(curShiftId); }
 };
 window.tempTypeChange = function() {
   const t = document.getElementById('te_type')?.value;
@@ -831,7 +900,7 @@ window.tempTypeChange = function() {
 };
 window.tempShiftChange = function() {
   const shiftId = document.getElementById('te_shift')?.value;
-  const shift = shiftId ? getShift(shiftId) : null;
+  const shift = shiftId ? getShiftForDate(shiftId, _tempEditDate) : null;
   if (shift) {
     const s = document.getElementById('te_start');
     const e = document.getElementById('te_end');
@@ -1020,35 +1089,59 @@ window.doUpload = async function() {
   }
 };
 
-// ── ADMIN: SHIFTS MANAGEMENT ──────────────────────
+// ── ADMIN: SHIFTS MANAGEMENT(唯讀,資料來自 railwayshift 快照)──
+function adminVersion() {
+  if (!shiftVersions.length) return null;
+  const idx = adminVersionIdx ?? shiftVersions.length - 1;
+  return shiftVersions[Math.min(idx, shiftVersions.length - 1)];
+}
+window.setAdminVersion = function(v) {
+  adminVersionIdx = v === '' ? null : parseInt(v);
+  renderShifts();
+};
 function renderShifts() {
-  const q = (document.getElementById('shiftSrch')?.value || '').toLowerCase();
-  let list = Object.values(shiftsMap);
-  if (shiftFilter === 'variant')   list = list.filter(s => isShiftVariant(s.name));
-  if (shiftFilter === 'overnight') list = list.filter(s => s.isOvernight);
-  if (q) list = list.filter(s => s.name.toLowerCase().includes(q));
-  list = sortShifts(list);
   const el = document.getElementById('shiftsList');
   if (!el) return;
+  const ver = adminVersion();
+  const all = ver ? ver.shifts : Object.values(shiftsMap);
+  // 版本下拉(選項只在版本數變動時重建,避免打斷操作)
+  const sel = document.getElementById('shiftVersionSel');
+  if (sel) {
+    if (sel.options.length !== shiftVersions.length) {
+      sel.innerHTML = shiftVersions.map((v, i) =>
+        `<option value="${i}">${escapeHtml(v.label)}版${i === shiftVersions.length - 1 ? '（最新）' : ''}</option>`).join('');
+    }
+    sel.style.display = shiftVersions.length ? '' : 'none';
+    if (shiftVersions.length) sel.value = String(adminVersionIdx ?? shiftVersions.length - 1);
+  }
+  const note = document.getElementById('shiftSourceNote');
+  if (note) note.textContent = ver
+    ? '📚 資料來源：railwayshift 改點快照（唯讀），定義修正請走快照流程'
+    : '⚠️ 快照載入失敗，目前顯示備援資料庫定義';
+  const cnt = document.getElementById('shiftsCount');
+  if (cnt) cnt.textContent = ver ? `共 ${all.length} 班・${ver.label}版` : `共 ${all.length} 班（備援）`;
+  const q = (document.getElementById('shiftSrch')?.value || '').toLowerCase();
+  let list = all;
+  if (shiftFilter === 'variant')   list = list.filter(x => isShiftVariant(x.name));
+  if (shiftFilter === 'overnight') list = list.filter(x => x.isOvernight || (x.startTime && x.endTime && x.endTime <= x.startTime));
+  if (q) list = list.filter(x => x.name.toLowerCase().includes(q));
+  list = sortShifts(list);
   if (!list.length) {
-    el.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${Object.keys(shiftsMap).length?'🔍':'📋'}</div><div>${Object.keys(shiftsMap).length?'找不到符合班次':'尚無工作班資料，請手動新增或匯入 Excel'}</div></div>`;
+    el.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">${all.length?'🔍':'📋'}</div><div>${all.length?'找不到符合班次':'快照與備援資料都載入不到，請檢查網路後重新整理'}</div></div>`;
     return;
   }
-  const cnt = document.getElementById('shiftsCount');
-  if (cnt) cnt.textContent = `共 ${Object.keys(shiftsMap).length} 班`;
-  el.innerHTML = list.map(s => {
-    const isV = isShiftVariant(s.name);
+  el.innerHTML = list.map(x => {
+    const isV = isShiftVariant(x.name);
+    const trains = [x.depTrain && `首班 ${x.depTrain}${x.depTime ? ' ' + x.depTime : ''}`,
+                    x.arrTrain && `末班 ${x.arrTrain}${x.arrTime ? ' ' + x.arrTime : ''}`].filter(Boolean).join('・');
     return `<div class="sc ${isV?'variant':''}">
-      <div class="sc-name">${escapeHtml(s.name)}${isV?' <span class="var-tag">假日變班</span>':''}</div>
-      ${s.specialNote?`<div class="sc-note">📋 ${escapeHtml(s.specialNote)}</div>`:''}
+      <div class="sc-name">${escapeHtml(x.name)}${isV?' <span class="var-tag">假日變班</span>':''}</div>
+      ${x.specialNote?`<div class="sc-note">📋 ${escapeHtml(x.specialNote)}</div>`:''}
       <div class="sc-times">
-        <div><div class="sct-label">⏱ 上班</div><div class="sct-val">${fmt(s.startTime)}</div></div>
-        <div><div class="sct-label">🏁 下班</div><div class="sct-val">${fmt(s.endTime)}</div></div>
+        <div><div class="sct-label">⏱ 上班</div><div class="sct-val">${fmt(x.startTime)}</div></div>
+        <div><div class="sct-label">🏁 下班</div><div class="sct-val">${fmt(x.endTime)}</div></div>
       </div>
-      <div class="sc-foot">
-        <button class="btn-sm" onclick="openEditShift('${s.id}')">✏️ 編輯</button>
-        <button class="btn-sm warn" onclick="deleteShift('${s.id}')" aria-label="刪除班次 ${s.name}">🗑</button>
-      </div>
+      ${trains?`<div style="font-size:12px;color:var(--tx3);margin-top:8px">🚆 ${escapeHtml(trains)}</div>`:''}
     </div>`;
   }).join('');
 }
@@ -1056,161 +1149,6 @@ function setFilter(btn, f) {
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active'); shiftFilter = f; renderShifts();
 }
-function openEditShift(id) {
-  const s = shiftsMap[id];
-  if (!s) return;
-  setModal(`編輯 ${s.name}`, `
-    <div class="f2">
-      <div class="fg"><label class="fl">上班時間</label>
-        <div style="display:flex;gap:6px">
-          <input class="fi" type="time" id="est" value="${s.startTime}" style="flex:1">
-          <button class="btn btn-ghost" style="padding:8px 10px;flex-shrink:0" onclick="document.getElementById('est').value=''" title="清除">✕</button>
-        </div></div>
-      <div class="fg"><label class="fl">下班時間</label>
-        <div style="display:flex;gap:6px">
-          <input class="fi" type="time" id="eet" value="${s.endTime}" style="flex:1">
-          <button class="btn btn-ghost" style="padding:8px 10px;flex-shrink:0" onclick="document.getElementById('eet').value=''" title="清除">✕</button>
-        </div></div>
-    </div>
-    <div class="fg"><label class="fl">特定行駛說明</label>
-      <input class="fi" id="esn" value="${s.specialNote}" placeholder="如 日停、三駛"></div>`,
-    [{label:'取消',cls:'btn-secondary',fn:'closeM()'},{label:'儲存',cls:'btn-primary',fn:`saveShift('${id}')`}]
-  );
-}
-window.saveShift = async function(id) {
-  const startTime = document.getElementById('est').value;
-  const endTime   = document.getElementById('eet').value;
-  const specialNote = document.getElementById('esn').value.trim();
-  const isOvernight = endTime && startTime ? endTime <= startTime : false;
-  try {
-    await adminFetch('update-shift', { id, data: { start_time: startTime, end_time: endTime, special_note: specialNote, is_overnight: isOvernight } });
-    if (shiftsMap[id]) Object.assign(shiftsMap[id], { startTime, endTime, specialNote, isOvernight });
-    renderShifts(); closeM(); toast('已儲存', 'ok');
-  } catch(e) { toast('儲存失敗：' + e.message, 'err'); }
-};
-window.deleteShift = async function(id) {
-  if (!confirm(`確定刪除 ${id}？`)) return;
-  try {
-    await adminFetch('delete-shift', { id });
-    delete shiftsMap[id];
-    renderShifts(); toast('已刪除', 'ok');
-  } catch(e) { toast('刪除失敗', 'err'); }
-};
-function openAddShift() {
-  setModal('手動新增工作班', `
-    <div class="fg"><label class="fl" for="nsId">班號</label>
-      <input class="fi" id="nsId" placeholder="如 550、576V" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase">
-      <div style="font-size:12px;color:var(--tx2);margin-top:6px">只允許英數字，英文字母會自動轉大寫；班號已存在時請改用該班的「編輯」。</div></div>
-    <div class="f2">
-      <div class="fg"><label class="fl" for="nsSt">上班時間</label>
-        <div style="display:flex;gap:6px">
-          <input class="fi" type="time" id="nsSt" style="flex:1;min-width:0">
-          <button type="button" class="btn btn-ghost" style="padding:8px 10px;flex-shrink:0" onclick="document.getElementById('nsSt').value=''" title="清除" aria-label="清除上班時間">✕</button>
-        </div></div>
-      <div class="fg"><label class="fl" for="nsEt">下班時間</label>
-        <div style="display:flex;gap:6px">
-          <input class="fi" type="time" id="nsEt" style="flex:1;min-width:0">
-          <button type="button" class="btn btn-ghost" style="padding:8px 10px;flex-shrink:0" onclick="document.getElementById('nsEt').value=''" title="清除" aria-label="清除下班時間">✕</button>
-        </div></div>
-    </div>
-    <div class="fg"><label class="fl" for="nsSn">特定行駛說明</label>
-      <input class="fi" id="nsSn" placeholder="如 日停、三駛"></div>`,
-    [{label:'取消',cls:'btn-secondary',fn:'closeM()'},{label:'新增',cls:'btn-primary',fn:'saveNewShift()'}]
-  );
-}
-window.saveNewShift = async function() {
-  const idInput = document.getElementById('nsId');
-  const id = idInput.value.trim().toUpperCase();
-  const startTime = document.getElementById('nsSt').value;
-  const endTime = document.getElementById('nsEt').value;
-  const specialNote = document.getElementById('nsSn').value.trim();
-  if (!/^[A-Z0-9]+$/.test(id)) { toast('班號只能填英數字', 'err'); idInput.focus(); return; }
-  if (shiftsMap[id]) { toast(`班號 ${id} 已存在，請改用編輯`, 'err'); idInput.focus(); idInput.select(); return; }
-  if (!startTime || !endTime) { toast('請填上班與下班時間', 'err'); return; }
-  try {
-    await adminFetch('upsert-shifts', { rows: [{
-      id, name: id,
-      start_time: startTime, end_time: endTime,
-      special_note: specialNote,
-      dep_train: '', arr_train: '',
-      is_overnight: endTime <= startTime,
-      board_time: '', alight_time: ''
-    }] });
-    await loadShifts();
-    const srch = document.getElementById('shiftSrch');
-    if (srch) srch.value = '';
-    const allBtn = document.querySelector('.filter-btn[onclick*="\'all\'"]');
-    if (allBtn) setFilter(allBtn, 'all'); else renderShifts();
-    closeM(); toast(`已新增 ${id} 工作班`, 'ok');
-  } catch(e) { toast('新增失敗：' + e.message, 'err'); }
-};
-// Import shift definition Excel (same as railwayshift parseXLSX)
-window.openImportShiftXLSX = function() {
-  _parsedShiftXLSX = null;
-  setModal('匯入工作班 Excel', `
-    <div style="font-size:12px;color:var(--tx3);margin-bottom:12px">上傳含有「工作班、上班時間、下班時間」欄位的 Excel</div>
-    <div class="fg"><label class="fl">選擇檔案</label>
-      <input type="file" id="sxFile" accept=".xlsx,.xls" style="color:var(--tx2);font-size:13px"></div>
-    <div id="sxPrev" style="font-size:12px;color:var(--tx3);margin-top:8px"></div>`,
-    [{label:'取消',cls:'btn-secondary',fn:'closeM()'},{label:'確認匯入',cls:'btn-primary',fn:'doImportShifts()'}]
-  );
-  setTimeout(() => document.getElementById('sxFile')?.addEventListener('change', parseShiftXLSX), 100);
-};
-function parseShiftXLSX(e) {
-  const file = e.target.files[0]; if (!file) return;
-  const prev = document.getElementById('sxPrev');
-  const reader = new FileReader();
-  reader.onload = ev => {
-    try {
-      const wb = XLSX.read(ev.target.result, { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
-      let hr = -1;
-      for (let i=0; i<rows.length; i++) { if (rows[i].some(c => String(c).trim()==='工作班')) { hr=i; break; } }
-      if (hr < 0) { prev.textContent='❌ 找不到「工作班」欄位'; return; }
-      const colMap = {};
-      rows[hr].forEach((h,i) => { const k=String(h).trim(); if(k) colMap[k]=i; });
-      const required = ['工作班','上班時間','下班時間'];
-      const missing = required.filter(k => colMap[k]===undefined);
-      if (missing.length) { prev.textContent='❌ 缺少欄位：'+missing.join('、'); _parsedShiftXLSX=null; return; }
-      const ci = { name:colMap['工作班'], st:colMap['上班時間'], et:colMap['下班時間'],
-        sn:colMap['工作班特定行駛']??colMap['備註']??-1,
-        dep:colMap['上班車次']??-1, arr:colMap['下班車次']??-1 };
-      const toT = v => { if(!v&&v!==0)return''; const s=String(v).trim(); if(s.includes(':')){ const p=s.split(':'); return p[0].padStart(2,'0')+':'+p[1].padStart(2,'0'); } if(typeof v==='number'){ const m=Math.round(v*24*60); return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); } return''; };
-      _parsedShiftXLSX = [];
-      for (let r=hr+1; r<rows.length; r++) {
-        const row=rows[r], name=String(row[ci.name]||'').trim();
-        if (!name||name==='nan') continue;
-        const st=toT(row[ci.st]), et=toT(row[ci.et]);
-        _parsedShiftXLSX.push({ id:name, name, start_time:st, end_time:et,
-          special_note:ci.sn>=0?String(row[ci.sn]||'').trim():'',
-          dep_train:ci.dep>=0?String(row[ci.dep]||'').trim():'',
-          arr_train:ci.arr>=0?String(row[ci.arr]||'').trim():'',
-          is_overnight: et&&st ? et<=st : false,
-          board_time:'', alight_time:'' });
-      }
-      if (!_parsedShiftXLSX.length) { prev.textContent='❌ 未找到工作班資料'; _parsedShiftXLSX=null; return; }
-      prev.textContent = `✅ 解析完成：${_parsedShiftXLSX.length} 個工作班`;
-    } catch(err) { prev.textContent='❌ 解析失敗：'+err.message; _parsedShiftXLSX=null; }
-  };
-  reader.readAsArrayBuffer(file);
-}
-window.doImportShifts = async function() {
-  if (!_parsedShiftXLSX?.length) { toast('請先選擇檔案', 'err'); return; }
-  if (!confirm(`確認匯入 ${_parsedShiftXLSX.length} 個工作班？`)) return;
-  try {
-    // Deduplicate by id (Excel may have repeated rows)
-    const seen = new Set();
-    const rows = _parsedShiftXLSX.filter(s => { if (seen.has(s.id)) return false; seen.add(s.id); return true; });
-    await adminFetch('delete-all-shifts', {});
-    for (let i=0; i<rows.length; i+=100) {
-      await adminFetch('upsert-shifts', { rows: rows.slice(i, i+100) });
-    }
-    await loadShifts(); renderShifts(); closeM();
-    toast(`✅ 已匯入 ${rows.length} 個工作班`, 'ok');
-    _parsedShiftXLSX = null;
-  } catch(e) { toast('匯入失敗：'+e.message, 'err'); }
-};
 
 // ── MODAL / TOAST / NAV ───────────────────────────
 function setModal(title, body, actions, wide) {
@@ -1453,7 +1391,7 @@ async function init() {
   if (ADMIN_MODE) _initAdminAuth();
   try {
     const now = new Date();
-    const tasks = [loadShifts()];
+    const tasks = [loadShifts(), loadShiftVersions()];
     if (employeeId) tasks.push(loadMonth(now.getFullYear(), now.getMonth()+1));
     await Promise.all(tasks);
     setStatus(true);

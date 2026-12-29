@@ -9,7 +9,8 @@
 
 - 前端:單一 `index.html`(HTML + CSS + JS inline,無 build tool),GitHub Pages 部署
 - 後端:Supabase 專案 `pgvrnhzbxgwcqbzeanai`(與 railwayshift **分開**)
-- 資料表:`workers`、`shifts`、`monthly_schedules`;Edge Function:`admin-write`(寫入)、`calendar`(iCal)
+- 資料表:`workers`、`monthly_schedules`;`shifts` 只剩備援用途(快照抓不到時退回,不再維護)。Edge Function:`admin-write`(寫入)、`calendar`(iCal)
+- **工作班定義單一來源**:railwayshift 改點快照 `https://barett07.github.io/railwayshift/data/shift-versions.json`(四版起,依日期選版,`575AV` 別名對應 `575V`),班卡圖讀分版路徑 `images/{effectiveFrom}/{班號}.jpeg`。管理員「工作班資料庫」唯讀顯示快照(可切換歷史版),無手動新增/編輯/刪除/匯入;定義修正一律走 railwayshift 快照流程。iCal `calendar` 同樣依日期選版,抓不到退回 `shifts` 表
 - 個人臨時修改只存 localStorage(`rr_to_<員工編號>`,每個員工編號各一份),**刻意不進資料庫**:換裝置查同一員工編號看不到、iCal 訂閱也吃不到,這不是 bug(原因與同步方案見 NOTES.md「tempOverrides 結構」)
 
 ## 先讀這些
